@@ -94,6 +94,8 @@ GENERIC = Vocabulary(
 BUILD_SUBS = frozenset({"build", "check", "compile", "lint", "vet", "typecheck", "type-check",
                         "clippy", "package", "verify", "fmt", "format"})
 _RUN_SCRIPT_HEADS = frozenset({"npm", "yarn", "pnpm", "bun"})
+# The scripts the generic reading reads by their name: a test run, or a build or check.
+_SCRIPT_KINDS = frozenset({"test"}) | BUILD_SUBS
 
 DEFAULT_VOCAB = PYTHON_GIT
 GIT_FETCH_SUBS = frozenset({"fetch", "clone", "pull", "ls-remote"})
@@ -417,6 +419,11 @@ def classify_command(cmd, call_index=0, vocab=None, cwd="", root=None, top=None)
                 continue
             prefix = (prefix + " " if prefix else "") + " ".join(["pixi run", *opts])
         m = _TOOL_RUN_RE.match(body)
+        if m and vocab.generic and m.group(1) in ("yarn", "pnpm") and m.group(2) == "run" and \
+                (body[m.end():].split() or [""])[0].split(":", 1)[0] in _SCRIPT_KINDS:
+            # `yarn run test`, `pnpm run lint:ci`: a `package.json` script, read as `npm run test`
+            # is (`_RUN_SCRIPT_HEADS`), not a command named `test`
+            m = None
         if m:
             launcher = [f"{m.group(1)} {m.group(2)}"]
             body = body[m.end():]
