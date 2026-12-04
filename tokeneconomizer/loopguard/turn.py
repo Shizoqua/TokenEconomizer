@@ -120,6 +120,10 @@ VERIFY_RE = re.compile(
     r"--[\w\-]+(?:=\S+)?|-[abdf-zABDF-Z]+))*\s+"
     r"(?:[\w.\-~]*/)*(?:test_[\w.\-]*|[\w.\-]*_(?:test|spec))\.rb|"
     r"deno\s+test|node\s+--test|bazel\s+test|(?:\./)?bin/test|"
+    # Bats (`bats test/`, a vendored `test/bats/bin/bats`), but not when it only counts the tests
+    # (`-c`/`--count`, also among combined short flags, `-rc`) or prints its version (`-v`)
+    r"bats(?!(?:\s+(?!--(?:\s|$))\S+)*?\s+(?-i:--count|--version|-[a-zA-Z]*[cv][a-zA-Z]*)"
+    r"(?:\s|$))|"
     # `hatch test` (Hatch 1.10+: pytest in its test environment), but not with `-s`/`--show`,
     # which only shows the environments; short flags combine (`-ps`), and after `--` they are
     # pytest's (`hatch test -- -s` runs the tests)
