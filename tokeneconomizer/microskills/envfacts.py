@@ -409,9 +409,17 @@ class EnvFactsDistiller(Forgetting):
             # Contradiction: the bare form ran the TEST RUNNER or build tool without an
             # environment error. A bare interpreter one-liner succeeding is not evidence
             # (pure-Python packages import from the working tree under any interpreter).
-            a_runner_ok = any(o.form == a_form and form_worked(o)
-                              for o in by_intent.get(
-                                  "run_build" if intent == "run_build" else "run_tests", []))
+            # The interpreter or package tool runs the tests under a form of its own
+            # (`python -m pytest`, `npm test`), so for those it is the run's command, typed bare
+            # and with no `VAR=value` that could have helped, that counts.
+            a_runner_ok = any(
+                form_worked(o) and (o.form == a_form or (
+                    intent not in ("run_tests", "run_build") and o.head == a_form
+                    and is_bare(o.form) and not o.env))
+                for o in by_intent.get("run_build" if intent == "run_build" else "run_tests", []))
+            # A test run by the bare interpreter exercised it, so its contradiction goes
+            # through the same streak as one from the interpreter's own calls.
+            exercised = exercised or a_runner_ok
             fired = a_failed or (f.id in injected and b_ran and not a_failed)
             if a_failed or (b_ran and not a_runner_ok):
                 verdict = "confirm"
