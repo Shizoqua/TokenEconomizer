@@ -756,13 +756,13 @@ class Distiller(Forgetting):
         return None
 
     def _ground(self, spec):
-        """#window cites whose confirm regex fires under the CURRENT features."""
+        """#window cites whose confirm regex fires under the CURRENT features. A session cited
+        more than once counts once: grounding asks for MIN_CITE confirming sessions."""
         by_iid = {d["iid"]: d for d in self.window}
         hits = 0
         cites = spec.get("cite")
-        for iid in (cites if isinstance(cites, list) else []):
-            if not isinstance(iid, str):
-                continue
+        cites = cites if isinstance(cites, list) else []
+        for iid in dict.fromkeys(c for c in cites if isinstance(c, str)):
             dg = by_iid.get(iid)
             if dg is None:
                 continue
