@@ -337,6 +337,29 @@ def _cache_write_1h(usage, counts):
     return max(0, min(n, counts["cache_creation_input_tokens"]))
 
 
+def _advisor_parts(usage, counts):
+    """The advisor tool's sub-calls a message made: its `usage.iterations` of type
+    `advisor_message`, each naming the advisor's model. Anthropic leaves them out of the
+    message's top-level counts, which are the executor's only, and bills them at the advisor
+    model's rates. An auto-compact copy keeps the iterations beside zeroed top-level counts; it
+    made no request, so it carries none."""
+    its = usage.get("iterations")
+    if not isinstance(its, list) or not any(counts[k] for k in _CLAUDE_KEYS):
+        return []
+    parts = []
+    for it in its:
+        if not isinstance(it, dict) or it.get("type") != "advisor_message":
+            continue
+        try:
+            row = {k: int(it.get(k) or 0) for k in _CLAUDE_KEYS}
+        except (TypeError, ValueError):
+            continue
+        row[_CLAUDE_1H] = _cache_write_1h(it, row)
+        row["model"] = it.get("model") if isinstance(it.get("model"), str) else None
+        parts.append(row)
+    return parts
+
+
 def claude_session_usage(transcript_path, include_subagents=True):
     """Token breakdown of a Claude Code session, de-duplicated by assistant message id.
 
@@ -344,10 +367,12 @@ def claude_session_usage(transcript_path, include_subagents=True):
     the cache writes (`cache_creation_1h_input_tokens`), plus `model` (the most used one),
     `by_model` (the same breakdown split by model, which `accounting.effective` prices),
     `requests` (distinct assistant messages carrying usage, less the `<synthetic>` ones Claude
-    Code writes itself) and `files` read."""
+    Code writes itself) and `files` read. The advisor tool's sub-calls (`_advisor_parts`) are
+    added under the advisor's model; they are part of a message's request, not requests of
+    their own."""
     files = [transcript_path] + (claude_subagent_files(transcript_path)
                                  if include_subagents else [])
-    by_id, models, anon = {}, {}, 0
+    by_id, advisors, models, anon = {}, {}, {}, 0
     for path in files:
         for line in _lines(path):
             if '"usage"' not in line:
@@ -375,11 +400,13 @@ def claude_session_usage(transcript_path, include_subagents=True):
             by_id[mid][_CLAUDE_1H] = _cache_write_1h(usage, by_id[mid])
             model = msg.get("model")
             by_id[mid]["model"] = model or None
+            advisors[mid] = _advisor_parts(usage, by_id[mid])
             if model:
                 models[model] = models.get(model, 0) + 1
     fields = (*_CLAUDE_KEYS, _CLAUDE_1H)
-    out = {k: sum(u[k] for u in by_id.values()) for k in fields}
-    out["by_model"] = split_by_model(by_id.values(), fields)
+    rows = list(by_id.values()) + [p for parts in advisors.values() for p in parts]
+    out = {k: sum(u[k] for u in rows) for k in fields}
+    out["by_model"] = split_by_model(rows, fields)
     out["requests"] = len(by_id)
     out["model"] = max(models, key=models.get) if models else None
     out["files"] = len([f for f in files if os.path.exists(f)])
