@@ -243,6 +243,9 @@ def codex_capability_trace(rollout_path, out_path):
             item = {"type": p.get("type"), "name": p.get("name"),
                     "id": p.get("call_id") or p.get("id"),
                     "status": str(p.get("status") or "completed").lower()}
+            if isinstance(p.get("namespace"), str) and p["namespace"]:
+                # The tool's namespace: a Codex package's (`goals`) or an MCP server's.
+                item["namespace"] = p["namespace"]
             item["input" if p.get("type") == "custom_tool_call" else "arguments"] = (
                 p.get("input") if p.get("type") == "custom_tool_call" else p.get("arguments"))
             out.write(json.dumps({"type": "item.completed", "item": item}) + "\n")

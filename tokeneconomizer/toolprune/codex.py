@@ -66,6 +66,9 @@ _NAME_TO_CAPABILITY.update({
     for namespace, capability in _CODEX_NAMESPACES.items()
     for name in _ITEM_TYPES_BY_CAPABILITY[capability]
 })
+# Codex's own un-namespaced tools: no namespace, or the default one it gives a bare function
+# (`DEFAULT_FUNCTION_NAMESPACE`, codex-rs/protocol/src/tool_name.rs).
+_DEFAULT_NAMESPACES = frozenset(("", "functions"))
 _NESTED_TOOL_RE = re.compile(r"\btools\.([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 
 
@@ -74,8 +77,14 @@ def _item_capabilities(item):
     if not isinstance(item, dict):
         return set()
     found = set()
+    namespace = str(item.get("namespace") or "")
     for key in ("type", "name", "tool_name"):
         value = str(item.get(key) or "")
+        if key == "name" and namespace not in _DEFAULT_NAMESPACES:
+            # A namespaced call (`name` and `namespace` apart, outside code mode) is read as
+            # code mode names it, `<namespace>__<tool>`: a Codex package's namespace maps, and
+            # an MCP server's tool of the same name (`mcp__slack`'s `send_message`) does not.
+            value = f"{namespace}__{value}"
         capability = _NAME_TO_CAPABILITY.get(value)
         if capability:
             found.add(capability)
